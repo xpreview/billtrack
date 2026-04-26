@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electricity Tracker</title>
+<style>
+body {font-family: Arial; background:#111; color:#fff; padding:20px}
+h1 {color:#00ffcc}
+table {width:100%; border-collapse: collapse; margin-top:20px}
+th, td {border:1px solid #444; padding:10px; text-align:center}
+th {background:#222}
+input {width:100%; padding:6px; background:#000; color:#fff; border:1px solid #555}
+input[type="date"] { color-scheme: light; }
+button {padding:6px 10px; border:none; border-radius:5px; cursor:pointer}
+.deleteBtn {background:#ff4444; color:#fff}
+.clearBtn {background:#ffaa00; color:#000}
+button:hover {opacity:0.8}
+</style>
+</head>
+<body>
+
+<h1>⚡ Electricity Bill Tracker (424021809)</h1>
+
+<table>
+<thead>
+<tr>
+<th>Quarter</th>
+<th>Date</th>
+<th>Last Unit</th>
+<th>Current Unit</th>
+<th>Total Unit</th>
+<th>Bill (₹)</th>
+<th>Cost/Unit (₹)</th>
+<th>Paid</th>
+<th>Clear</th>
+<th>Delete</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+
+<script>
+// ✅ Correct year logic
+const quarters = [
+ {name:"May-Jul (Summer)", shift:0},
+ {name:"Aug-Oct (Summer)", shift:0},
+ {name:"Nov-Jan (Winter)", shift:1},
+ {name:"Feb-Apr (Winter)", shift:1}
+];
+
+let startYear = 2025;
+const tbody = document.getElementById("tbody");
+
+function getQuarter(index){
+ const q = quarters[index % 4];
+ const year = startYear + Math.floor(index/4) + q.shift;
+ return `${q.name} ${year}`;
+}
+
+function createRow(index, data = {}){
+ const tr = document.createElement("tr");
+ tr.innerHTML = `
+  <td class="quarter">${getQuarter(index)}</td>
+  <td><input type="date" class="date" value="${data.date||''}"></td>
+  <td><input type="number" class="last" value="${data.last||''}"></td>
+  <td><input type="number" class="current" value="${data.current||''}"></td>
+  <td><input type="number" class="total" readonly></td>
+  <td><input type="number" class="bill" value="${data.bill||''}"></td>
+  <td><input type="number" class="rate" readonly></td>
+  <td><input type="checkbox" class="paid" ${data.paid?"checked":""}></td>
+  <td><button class="clearBtn">Clear</button></td>
+  <td><button class="deleteBtn">Delete</button></td>
+ `;
+
+ tbody.appendChild(tr);
+
+ const dateInput = tr.querySelector('.date');
+ dateInput.addEventListener('click', ()=>{
+   if(dateInput.showPicker) dateInput.showPicker();
+ });
+
+ tr.querySelector('.paid').addEventListener('change',(e)=>{
+   if(!confirm("Mark as Paid/Unpaid?")){
+     e.target.checked=!e.target.checked;
+   }
+   saveData();
+ });
+
+ tr.querySelector('.clearBtn').addEventListener('click',()=>{
+   if(confirm("Clear this row?")){
+     tr.querySelectorAll('input').forEach(inp=>{
+       if(inp.type==='checkbox') inp.checked=false;
+       else inp.value='';
+     });
+     update();
+   }
+ });
+
+ tr.querySelector('.deleteBtn').addEventListener('click',()=>{
+   if(confirm("Delete this row?")){
+     tr.remove();
+     relabel();
+     saveData();
+   }
+ });
+}
+
+function relabel(){
+ const rows = document.querySelectorAll("tbody tr");
+ rows.forEach((row,i)=>{
+   row.querySelector('.quarter').textContent = getQuarter(i);
+ });
+}
+
+function update(){
+ const rows = document.querySelectorAll("tbody tr");
+
+ rows.forEach((row,i)=>{
+  const last = row.querySelector('.last');
+  const current = row.querySelector('.current');
+  const total = row.querySelector('.total');
+  const bill = row.querySelector('.bill');
+  const rate = row.querySelector('.rate');
+
+  if(i>0){
+    const prev = rows[i-1].querySelector('.current').value;
+    if(prev && !last.dataset.manual){
+      last.value = prev;
+    }
+  }
+
+  // ✅ FIX: always recalc on load
+  if(last.value && current.value){
+    total.value = current.value - last.value;
+  } else {
+    total.value = '';
+  }
+
+  if(total.value && bill.value){
+    rate.value = (bill.value/total.value).toFixed(2);
+  } else {
+    rate.value = '';
+  }
+ });
+
+ // create next row only when LAST row bill entered
+ const lastRow = rows[rows.length-1];
+ if(lastRow){
+   const bill = lastRow.querySelector('.bill').value;
+   if(bill && !lastRow.dataset.generated){
+     lastRow.dataset.generated = "true";
+     createRow(rows.length);
+   }
+ }
+
+ saveData();
+}
+
+// manual edit tracking
+
+document.addEventListener('input',(e)=>{
+ if(e.target.classList.contains('last')){
+   e.target.dataset.manual = "true";
+ }
+ update();
+});
+
+// STORAGE
+function saveData(){
+ const rows = document.querySelectorAll("tbody tr");
+ const data=[];
+ rows.forEach(r=>{
+   data.push({
+     date:r.querySelector('.date').value,
+     last:r.querySelector('.last').value,
+     current:r.querySelector('.current').value,
+     bill:r.querySelector('.bill').value,
+     paid:r.querySelector('.paid').checked
+   });
+ });
+ localStorage.setItem('ebill', JSON.stringify(data));
+}
+
+function loadData(){
+ const saved = localStorage.getItem('ebill');
+ if(saved){
+   const data = JSON.parse(saved);
+   data.forEach((d,i)=>createRow(i,d));
+   // ✅ FIX: recalc immediately after load
+   setTimeout(update, 50);
+ } else {
+   createRow(0);
+ }
+}
+
+loadData();
+</script>
+
+</body>
+</html>
